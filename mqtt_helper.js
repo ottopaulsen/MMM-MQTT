@@ -87,24 +87,94 @@ const startClient = function (server, messageCallback, name) {
   }
   console.log(name + ": Connecting to " + mqttServer);
 
-  server.client = mqtt.connect(mqttServer, server.options);
+  const connectOptions = {
+    keepalive: 15,
+    reconnectPeriod: 2000,
+    connectTimeout: 10000,
+    clean: true,
+    resubscribe: true,
+    ...server.options
+  };
 
-  server.client.on("error", (err) => {
+  const client = mqtt.connect(mqttServer, connectOptions);
+  server.client = client;
+
+  let retired = false;
+  let recoveryTimer = null;
+
+  const clearRecoveryTimer = () => {
+    if (recoveryTimer) {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = null;
+    }
+  };
+
+  const scheduleRecovery = (delayMs) => {
+    if (retired || recoveryTimer || client.connected) {
+      return;
+    }
+    recoveryTimer = setTimeout(() => {
+      recoveryTimer = null;
+      if (retired || client.connected) {
+        return;
+      }
+      console.log(
+        `${name}: ${server.serverKey} recovery triggered, restarting client`
+      );
+      retired = true;
+      client.end(true);
+      startClient(server, messageCallback, name);
+    }, delayMs);
+  };
+
+  client.on("error", (err) => {
+    if (retired) return;
     console.log(name + " " + server.serverKey + ": Error: " + err);
+    if (!client.connected && !client.reconnecting) {
+      scheduleRecovery(5000);
+    }
   });
 
-  server.client.on("reconnect", () => {
+  client.on("offline", () => {
+    if (retired) return;
+    console.log(name + ": " + server.serverKey + " offline");
+    if (!client.connected) {
+      scheduleRecovery(client.reconnecting ? 60000 : 5000);
+    }
+  });
+
+  client.on("close", () => {
+    if (retired) return;
+    console.log(name + ": " + server.serverKey + " connection closed");
+    if (!client.connected) {
+      scheduleRecovery(client.reconnecting ? 60000 : 5000);
+    }
+  });
+
+  client.on("reconnect", () => {
+    if (retired) return;
     server.value = "reconnecting"; // Hmmm...
     console.log(name + ": " + server.serverKey + " reconnecting");
   });
 
-  server.client.on("connect", () => {
+  client.on("connect", () => {
+    if (retired) return;
+    clearRecoveryTimer();
     console.log(name + " connected to " + mqttServer);
     console.log(name + ": subscribing to " + server.topics);
-    server.client.subscribe(server.topics);
+    if (server.topics.length > 0) {
+      client.subscribe(server.topics, (err) => {
+        if (err) {
+          console.log(
+            name + " " + server.serverKey + ": Subscribe error: " + err
+          );
+        }
+      });
+    }
   });
 
-  server.client.on("message", (topic, payload) => {
+  client.on("message", (topic, payload) => {
+    if (retired) return;
     messageCallback(server.serverKey, topic, payload.toString());
   });
 };
