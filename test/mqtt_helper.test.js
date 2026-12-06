@@ -64,14 +64,29 @@ describe("mqtt handling", () => {
     const serverList = mqttHelper.addServers([], mqttServers, "MMM-MQTT");
     mqttHelper.startClients(serverList);
     expect(mqttMock.connect).toHaveBeenCalledWith("mqtt://server1:12345", {
+      keepalive: 15,
+      reconnectPeriod: 2000,
+      connectTimeout: 10000,
+      clean: true,
+      resubscribe: true,
       password: "mypassword",
       username: "myuser"
     });
     expect(mqttMock.connect).toHaveBeenCalledWith("mqtt://server2", {
+      keepalive: 15,
+      reconnectPeriod: 2000,
+      connectTimeout: 10000,
+      clean: true,
+      resubscribe: true,
       password: "mypassword",
       username: "myuser"
     });
     expect(mqttMock.connect).toHaveBeenCalledWith("mqtts://server3:12345", {
+      keepalive: 15,
+      reconnectPeriod: 2000,
+      connectTimeout: 10000,
+      clean: true,
+      resubscribe: true,
       password: "mypassword",
       username: "myuser",
       ca: Buffer.from("TEST CERT"),
@@ -93,11 +108,13 @@ describe("mqtt handling", () => {
       "MMM-MQTT: Connecting to mqtts://server3:12345"
     );
     [0, 1, 2].forEach((server) => {
-      ["error", "reconnect", "connect", "message"].forEach((event) => {
-        expect(
-          mqttMock.connect.mock.results[server].value.on
-        ).toHaveBeenCalledWith(event, expect.anything());
-      });
+      ["error", "offline", "close", "reconnect", "connect", "message"].forEach(
+        (event) => {
+          expect(
+            mqttMock.connect.mock.results[server].value.on
+          ).toHaveBeenCalledWith(event, expect.anything());
+        }
+      );
     });
   });
 });
