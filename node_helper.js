@@ -31,6 +31,13 @@ module.exports = NodeHelper.create({
       this.sendSocketNotification("MQTT_PAYLOAD", payload);
     };
 
+    if (notification === "MQTT_PING") {
+      if (this.servers.length === 0) {
+        this.sendSocketNotification("MQTT_REQUEST_CONFIG");
+      }
+      return;
+    }
+
     if (notification === "MQTT_CONFIG") {
       this.servers = mqttHelper.addServers(
         this.servers,

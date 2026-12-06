@@ -30,6 +30,9 @@ Module.register("MMM-MQTT", {
     setInterval(() => {
       this.updateDom(100);
     }, 5000);
+    setInterval(() => {
+      this.sendSocketNotification("MQTT_PING");
+    }, 15000);
   },
 
   makeSubscriptions: function (mqttServers) {
@@ -134,6 +137,10 @@ Module.register("MMM-MQTT", {
   },
 
   socketNotificationReceived: function (notification, payload) {
+    if (notification === "MQTT_REQUEST_CONFIG") {
+      this.openMqttConnection();
+      return;
+    }
     if (notification === "MQTT_PAYLOAD") {
       if (payload != null) {
         this.log("Received message: ", payload);
